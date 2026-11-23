@@ -1675,7 +1675,7 @@ df_qb_cont =
   ) %>% 
   rows_update(
     tibble(
-      team = c("BAL", "ARI", "MIA", "MIN"),
+      team = c("BAL", "ARI", "MIA", "MIN", "NE", "PHI", "IND"),
       qb_cont = 0
     ),
     by = "team"

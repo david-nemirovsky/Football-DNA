@@ -6818,7 +6818,44 @@ fan_te_ppr =
 
 # 2026
 
+## Updating Model
+
 ```{r}
+df_szn_all %>% 
+  distinct(game_id, .keep_all = T) %>% 
+  select(season, week, game_id, home_team, away_team, result) %>% 
+  pivot_longer(
+    c(home_team, away_team),
+    values_to = "team",
+    names_to = "home_away",
+    names_pattern = "(.*)_team"
+  ) %>% 
+  mutate(
+    result = ifelse(home_away == "home", result, -result),
+    win = 
+      case_when(
+        result > 0 ~ 1, 
+        result < 0 ~ 0, 
+        result == 0 ~ 0.5
+      )
+  ) %>% 
+  group_by(season, team) %>% 
+  arrange(season, team, week) %>% 
+  mutate(
+    n_wins = cumsum(win)
+  ) %>% 
+  ungroup() %>% 
+  select(season, team, week, n_wins) %>% 
+  left_join(df_division, by = "team") %>% 
+  view
+
+df_szn_all %>% 
+  # group_by(season, week, game_id, posteam, result) %>% 
+  distinct(season, week, game_id, posteam, result, home_score, away_score) %>% 
+  mutate(
+    win = case_when()
+  )
+
 szn_2025_epa = 
   szn2025 %>% 
   # filter(week == 1) %>% 
@@ -9135,7 +9172,7 @@ df_total_team_train_id %>%
 
 ```
 
-### Try Points Allowed Model
+## Try Points Allowed Model
 
 ```{r}
 df_total_team_allow_train =
