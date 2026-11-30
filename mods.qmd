@@ -1675,7 +1675,7 @@ df_qb_cont =
   ) %>% 
   rows_update(
     tibble(
-      team = c("BAL", "ARI", "MIA", "MIN", "NE", "PHI", "IND"),
+      team = c("ARI", "NE", "IND", "PIT"),
       qb_cont = 0
     ),
     by = "team"
@@ -2735,8 +2735,24 @@ style_spread_bet <- function(value) {
 # Numeric red -> green scale for stake columns (same logic as your make_style())
 make_stake_style <- function(data, column) {
   
+  # Column missing entirely, or all NA: no styling
+  if (!column %in% names(data)) return(function(value) list())
+  
   values <- data[[column]]
-  domain <- range(values, na.rm = TRUE)
+  
+  if (!is.numeric(values) || all(is.na(values))) {
+    return(function(value) list())
+  }
+  
+  domain <- range(0, 3)#range(values, na.rm = TRUE)
+  
+  # All values identical: avoid zero-width domain / divide by zero
+  if (diff(domain) == 0) {
+    return(function(value) {
+      if (is.na(value)) return(list())
+      list(backgroundColor = "#fee08b", color = "black", fontWeight = "bold")
+    })
+  }
   
   pal <- scales::col_numeric(
     palette = c("#d73027", "#fee08b", "#1a9850"),
