@@ -2612,22 +2612,22 @@ df_game_sims_bets =
     stake_spread = round(stake_spread, 2),
     stake_total = round(stake_total, 2),
     game = str_c(team_away, " @ ", team_home),
-    side_current_total = 
+    side_current_total =
       case_when(
         stake_current_total <= 0.5 ~ "NA",
         .default = side_current_total
       ),
-    side_current_spread = 
+    side_current_spread =
       case_when(
         stake_current_spread <= 0.5 ~ "NA",
         .default = side_current_spread
       ),
-    side_total = 
+    side_total =
       case_when(
         stake_total <= 0.5 ~ "NA",
         .default = side_total
       ),
-    side_spread = 
+    side_spread =
       case_when(
         stake_spread <= 0.5 ~ "NA",
         .default = side_spread
