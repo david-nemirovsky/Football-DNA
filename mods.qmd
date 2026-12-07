@@ -102,7 +102,6 @@ df_roster = fast_scraper_roster(2026)
 # Load schedules
 df_schedule = 
   fast_scraper_schedules() %>% 
-  
   filter(season == 2026) %>% 
   # rows_insert(
   #   tibble(
@@ -1668,14 +1667,14 @@ df_field =
   ) %>% 
   select(team, enclosed_field, turf_field)
 
-df_qb_cont =
+df_qb_cont = 
   tibble(
     team = df_teams$team,
     qb_cont = 1
   ) %>% 
   rows_update(
     tibble(
-      team = c("ARI", "NE", "IND", "PIT"),
+      team = c("ARI", "IND", "ATL", "WAS", "MIA"),
       qb_cont = 0
     ),
     by = "team"
@@ -4067,6 +4066,17 @@ bind_rows(weekly_spread, season_spread) %>%
   gtreg::modify_caption("**Spread Bets**")
 
 clv %>% 
+  mutate(
+    week =
+      case_when(
+        week < 10 ~ str_c("0", week),
+        .default = as.character(week)
+      )
+  ) %>% 
+  rbind(
+    clv %>% 
+      mutate(week = "Overall")
+  ) %>% 
   # group_by(week_day) %>% 
   # summarise(
   #   # clv_day = mean(clv_vs_close),
@@ -4085,6 +4095,35 @@ clv %>%
   theme_classic()
 
 clv %>% 
+  mutate(
+    week =
+      case_when(
+        week < 10 ~ str_c("0", week),
+        .default = as.character(week)
+      )
+  ) %>% 
+  rbind(
+    clv %>% 
+      mutate(week = "Overall")
+  ) %>% 
+  # group_by(week_day) %>% 
+  # summarise(
+  #   # clv_day = mean(clv_vs_close),
+  #   clv_day = 100 * sum(wager * clv_vs_close) / sum(wager)
+  # ) %>% 
+  ggplot(aes(x = week_day, y = profit)) + 
+  geom_boxplot() + 
+  geom_point() + 
+  geom_abline(intercept = 0, slope = 0, linetype = "dashed") + 
+  # scale_y_continuous(labels = scales::label_percent()) +
+  facet_wrap(~ week, ncol = 4) + 
+  labs(
+    x = "Day",
+    y = "Profit ($)"
+  ) + 
+  theme_classic()
+
+clv %>% 
   ggplot(aes(x = clv_vs_close, y = profit)) + 
   geom_point() + 
   geom_smooth(color = "purple3") + 
@@ -4096,6 +4135,198 @@ clv %>%
     y = "Profit"
   ) + 
   theme_classic()
+
+df_bets_taken %>% 
+  mutate(
+    team_side = 
+      case_when(
+        bet_side == "Home" ~ home_team,
+        bet_side == "Away" ~ away_team,
+        .default = NA
+      )
+  ) %>% 
+  group_by(team_side) %>% 
+  summarise(
+    team_profit = sum(profit, na.rm = T),
+    n_bets = n()
+  ) %>% 
+  drop_na() %>% 
+  rename(team = team_side) %>% 
+  right_join(df_teams, by = "team") %>% 
+  mutate(
+    team_profit = replace_na(team_profit, 0),
+    n_bets = replace_na(n_bets, 0),
+    n_bets_label = 
+      case_when(
+        team_profit < 0 ~ team_profit - 1.7,
+        team_profit > 0 ~ team_profit + 1.7,
+        .default = NA
+      )
+  ) %>%
+  left_join(
+    teams_colors_logos %>%
+      rename(team = team_abbr) %>%
+      select(team, team_color, team_logo_espn),
+    by = "team"
+  ) %>% 
+  mutate(team = fct_reorder(factor(team), team_profit)) %>%
+  ggplot(
+    aes(
+      x = team_profit,
+      y = team,
+      fill = team_color
+    )
+  ) +
+  geom_col(alpha = 0.85) +
+  geom_image(aes(image = team_logo_espn)) +
+  geom_text(aes(color = team_color, label = str_c("n=", n_bets), x = n_bets_label), size = rel(2.4)) +
+  scale_x_continuous(breaks = seq(-50, 50, by = 5)) +
+  scale_fill_identity() +
+  scale_color_identity() +
+  coord_cartesian(xlim = c(-50, 20)) +
+  labs(
+    # title = "Season-Long Model vs Vegas Projected Team Totals",
+    x = "Profit on Spread ($)",
+    y = ""
+  ) +
+  theme_classic() +
+  theme(
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    axis.line.y = element_blank(),
+    plot.title = element_text(hjust = 0.5)
+  )
+
+df_bets_taken %>% 
+  filter(bet_type == "Total") %>% 
+  select(home_team, away_team, bet_side, profit) %>% 
+  pivot_longer(
+    c(home_team, away_team),
+    names_to = "home_away",
+    values_to = "team_side"
+  ) %>% 
+  group_by(team_side) %>% 
+  summarise(
+    team_profit = sum(profit, na.rm = T),
+    n_bets = n()
+  ) %>% 
+  drop_na() %>% 
+  rename(team = team_side) %>% 
+  right_join(df_teams, by = "team") %>% 
+  mutate(
+    team_profit = replace_na(team_profit, 0),
+    n_bets = replace_na(n_bets, 0),
+    n_bets_label = 
+      case_when(
+        team_profit < 0 ~ team_profit - 1.7,
+        team_profit > 0 ~ team_profit + 1.7,
+        .default = NA
+      )
+  ) %>%
+  left_join(
+    teams_colors_logos %>%
+      rename(team = team_abbr) %>%
+      select(team, team_color, team_logo_espn),
+    by = "team"
+  ) %>% 
+  mutate(team = fct_reorder(factor(team), team_profit)) %>%
+  ggplot(
+    aes(
+      x = team_profit,
+      y = team,
+      fill = team_color
+    )
+  ) +
+  geom_col(alpha = 0.85) +
+  geom_image(aes(image = team_logo_espn)) +
+  geom_text(aes(color = team_color, label = str_c("n=", n_bets), x = n_bets_label), size = rel(2.4)) +
+  scale_x_continuous(breaks = seq(-50, 50, by = 5)) +
+  scale_fill_identity() +
+  scale_color_identity() +
+  coord_cartesian(xlim = c(-45, 30)) +
+  labs(
+    # title = "Season-Long Model vs Vegas Projected Team Totals",
+    x = "Profit on Totals ($)",
+    y = ""
+  ) +
+  theme_classic() +
+  theme(
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    axis.line.y = element_blank(),
+    plot.title = element_text(hjust = 0.5)
+  )
+
+df_bets_taken %>% 
+  mutate(
+    team_side = 
+      case_when(
+        bet_side == "Home" ~ home_team,
+        bet_side == "Away" ~ away_team,
+        .default = NA
+      )
+  ) %>% 
+  bind_rows(
+    df_bets_taken %>% 
+    filter(bet_type == "Total") %>% 
+    select(home_team, away_team, bet_side, profit) %>% 
+    pivot_longer(
+      c(home_team, away_team),
+      names_to = "home_away",
+      values_to = "team_side"
+    )
+  ) %>% 
+  group_by(team_side) %>% 
+  summarise(
+    team_profit = sum(profit, na.rm = T),
+    n_bets = n()
+  ) %>% 
+  drop_na() %>% 
+  rename(team = team_side) %>% 
+  right_join(df_teams, by = "team") %>% 
+  mutate(
+    team_profit = replace_na(team_profit, 0),
+    n_bets = replace_na(n_bets, 0),
+    n_bets_label = 
+      case_when(
+        team_profit < 0 ~ team_profit - 2.4,
+        team_profit > 0 ~ team_profit + 2.4,
+        .default = NA
+      )
+  ) %>%
+  left_join(
+    teams_colors_logos %>%
+      rename(team = team_abbr) %>%
+      select(team, team_color, team_logo_espn),
+    by = "team"
+  ) %>% 
+  mutate(team = fct_reorder(factor(team), team_profit)) %>%
+  ggplot(
+    aes(
+      x = team_profit,
+      y = team,
+      fill = team_color
+    )
+  ) +
+  geom_col(alpha = 0.85) +
+  geom_image(aes(image = team_logo_espn)) +
+  geom_text(aes(color = team_color, label = str_c("n=", n_bets), x = n_bets_label), size = rel(2.4)) +
+  scale_x_continuous(breaks = seq(-100, 100, by = 5)) +
+  scale_fill_identity() +
+  scale_color_identity() +
+  coord_cartesian(xlim = c(-60, 45)) +
+  labs(
+    # title = "Season-Long Model vs Vegas Projected Team Totals",
+    x = "Profit on Team ($)",
+    y = ""
+  ) +
+  theme_classic() +
+  theme(
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    axis.line.y = element_blank(),
+    plot.title = element_text(hjust = 0.5)
+  )
 
 # results_table
  
