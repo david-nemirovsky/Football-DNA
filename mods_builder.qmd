@@ -6821,7 +6821,8 @@ fan_te_ppr =
 ## Updating Model
 
 ```{r}
-df_szn_all %>% 
+df_games_back = 
+  df_szn_all %>% 
   distinct(game_id, .keep_all = T) %>% 
   select(season, week, game_id, home_team, away_team, result) %>% 
   pivot_longer(
@@ -6847,13 +6848,32 @@ df_szn_all %>%
   ungroup() %>% 
   select(season, team, week, n_wins) %>% 
   left_join(df_division, by = "team") %>% 
-  view
-
-df_szn_all %>% 
-  # group_by(season, week, game_id, posteam, result) %>% 
-  distinct(season, week, game_id, posteam, result, home_score, away_score) %>% 
+  group_by(season, week, division) %>% 
   mutate(
-    win = case_when()
+    max_wins_div = max(n_wins),
+    games_back_div = max_wins_div - n_wins,
+    comp_wins_div = 
+      case_when(
+        games_back_div <= 2 ~ 1,
+        .default = 0
+      )
+  ) %>% 
+  ungroup() %>% 
+  group_by(season, week, conf) %>% 
+  mutate(
+    max_wins_conf = max(n_wins),
+    games_back_conf = max_wins_conf - n_wins,
+    comp_wins_conf = 
+      case_when(
+        games_back_conf <= 2 ~ 1,
+        .default = 0
+      )
+  ) %>% 
+  ungroup() %>% 
+  group_by(season, team) %>% 
+  arrange(season, team, week) %>% 
+  mutate(
+    across(c(starts_with("games_back_"), starts_with("comp_wins_")), ~ lag(.), .names = "prior_{col}")
   )
 
 szn_2025_epa = 
@@ -8014,9 +8034,9 @@ df_stadium_coords =
 
 # view(df_stadium_coords)
 
-df_schedules_szn_all = 
-  fast_scraper_schedules() %>% 
-  filter(season > 2008)
+# df_schedules_szn_all = 
+#   fast_scraper_schedules() %>% 
+#   filter(season > 2008)
 
 # saveRDS(df_schedules_szn_all, str_c("data/game_mod_data/", "df_schedules_szn_all.rds"))
 
@@ -8189,6 +8209,11 @@ df_team_total_spread_rolling =
   left_join(df_qb_cont %>% select(-game_id), by = c("season", "week", "team")) %>% 
   left_join(df_rest_days %>% select(-game_id), by = c("season", "week", "team")) %>% 
   left_join(df_team_travel %>% select(-game_id), by = c("season", "week", "team")) %>% 
+  left_join(
+    df_games_back %>% 
+      select(season, week, team, starts_with("prior_")),
+    by = c("season", "week", "team")
+  ) %>% 
   # left_join(df_mean_scoring, by = c("season", "week")) %>% 
   select(season, week, game_id, team, total_line, total, spread_line, result, home_away, home_score, away_score, division_game, starts_with("prior_"), qb_cont, rest_days, travel_km) %>%
   mutate(
@@ -8205,6 +8230,31 @@ df_team_total_spread_rolling =
       )
   ) %>% 
   ungroup()
+
+df_team_total_spread_rolling %>% 
+  left_join(
+    df_team_total_spread_rolling %>% 
+      group_by(game_id) %>% 
+      mutate(
+        team_opp = 
+          case_when(
+            row_number() == 1 ~ lead(team),
+            row_number() == 2 ~ lag(team),
+            .default = NA
+          )
+      ) %>% 
+      relocate(team_opp, .after = team) %>% 
+      ungroup() %>% 
+      select(game_id, team_opp, starts_with("prior_"), qb_cont, rest_days, travel_km) %>% 
+      rename_with(~ str_c(., "_opp"), everything() & -c(game_id, team_opp)) %>% 
+      rename(team = team_opp),
+    by = c("game_id", "team")
+  ) %>% 
+  # filter(season != 2025) %>%
+  # left_join(field_game_df, by = "game_id") %>%
+  filter(qb_cont == 1 & qb_cont_opp == 1) %>% 
+  select(total_team, prior_games_back_div, prior_comp_wins_div, prior_games_back_conf, prior_comp_wins_conf) %>% 
+  cor()
 
 # saveRDS(df_team_total_spread_rolling, str_c("data/game_mod_data/", "df_team_total_spread_rolling.rds"))
 
@@ -8292,7 +8342,7 @@ df_total_team_train =
   # filter(season != 2020) %>% 
   select(total_team, starts_with("prior_"), rest_days, rest_days_opp, travel_km, travel_km_opp) %>% 
   # select(total_team, prior_rolling_success_off_rate, prior_rolling_off_pass_epa, prior_rolling_team_total_off, prior_rolling_team_total_def_opp, travel_km_opp, travel_km, prior_rolling_to_off_rate, prior_rolling_off_pass_epa_opp, prior_rolling_team_total_def, prior_rolling_success_def_rate_opp, prior_rolling_def_pass_epa_opp, prior_rolling_exp_def_rate_opp, prior_rolling_exp_off_rate) %>%
-  select(-c(starts_with("prior_rolling_def_rush_epa"), prior_rolling_exp_off_rate_opp, prior_rolling_def_pass_epa, prior_rolling_team_total_off_opp, prior_rolling_exp_def_rate, prior_rolling_pen_yards_off_opp, prior_rolling_pen_yards_off, prior_rolling_pen_yards_def_opp, starts_with("rest_days"), prior_rolling_rz_eff, prior_rolling_rz_eff_opp, prior_rolling_success_off_rate_opp, prior_rolling_off_rush_epa_opp, prior_rolling_to_off_rate_opp, prior_rolling_off_rush_epa, starts_with("prior_rolling_sack_rate"), prior_rolling_qb_hit_rate_def, prior_rolling_qb_hit_rate_def_opp, prior_rolling_qb_hit_rate_off_opp, prior_rolling_pressure_rate_off, prior_rolling_pressure_rate_def_opp, prior_rolling_pressure_rate_off_opp, prior_rolling_to_def_rate_opp, prior_rolling_to_def_rate)) %>% 
+  select(-c(starts_with("prior_rolling_def_rush_epa"), prior_rolling_exp_off_rate_opp, prior_rolling_def_pass_epa, prior_rolling_team_total_off_opp, prior_rolling_exp_def_rate, prior_rolling_pen_yards_off_opp, prior_rolling_pen_yards_off, prior_rolling_pen_yards_def_opp, starts_with("rest_days"), prior_rolling_rz_eff, prior_rolling_rz_eff_opp, prior_rolling_success_off_rate_opp, prior_rolling_off_rush_epa_opp, prior_rolling_to_off_rate_opp, prior_rolling_off_rush_epa, starts_with("prior_rolling_sack_rate"), prior_rolling_qb_hit_rate_def, prior_rolling_qb_hit_rate_def_opp, prior_rolling_qb_hit_rate_off_opp, prior_rolling_pressure_rate_off, prior_rolling_pressure_rate_def_opp, prior_rolling_pressure_rate_off_opp, prior_rolling_to_def_rate_opp, prior_rolling_to_def_rate, starts_with("prior_comp_wins_"), starts_with("prior_games_back_div"))) %>% 
   # mutate(noise_var = rnorm(n = nrow(.))) %>% 
   drop_na()
 
@@ -8478,9 +8528,9 @@ mod_total_team_boost = train(total_team ~ .,
                   na.action = na.exclude, 
                   data = df_total_team_train, 
                   method = "gbm", 
-                  tuneGrid = expand.grid(n.trees = c(700, 1000),
-                                         interaction.depth = 2:3,
-                                         shrinkage = c(0.008, 0.01), 
+                  tuneGrid = expand.grid(n.trees = c(700, 1000, 1300),
+                                         interaction.depth = 1:3,
+                                         shrinkage = c(0.008, 0.01, 0.012), 
                                          n.minobsinnode = 10), 
                   trControl = ctrl,
                   verbose = F)
